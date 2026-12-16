@@ -137,6 +137,11 @@ overlay_on() {
 unlock_boot() {
     raspi-config nonint disable_bootro 2>/dev/null || true
     _boot_rw
+    # A kernel install onto a read-only /boot/firmware can leave the FAT dirty
+    # and the Pi unbootable, so refuse to continue unless it is really rw.
+    if [ "$(findmnt -n -o OPTIONS "$(boot_mount)" 2>/dev/null | cut -d, -f1)" != "rw" ]; then
+        fail "$(boot_mount) is still read-only; refusing to upgrade (try: sudo mount -o remount,rw $(boot_mount))"
+    fi
 }
 
 set_stage() {
