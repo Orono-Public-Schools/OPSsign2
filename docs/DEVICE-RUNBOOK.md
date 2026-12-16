@@ -245,7 +245,20 @@ sudo systemctl daemon-reload
 > (`findmnt` and `systemctl show -p Options` can't show this, because `nofail`
 > and `x-systemd.*` are not mount options.)
 
-### 2i. Blank the identity
+### 2i. Install the opstech login menu
+
+Do this after 2b, so `/opt/opssign/utils/opssign-menu.sh` is already on the
+card. The hook is a small file in `/etc/profile.d` that starts the menu for
+interactive `opstech` SSH logins (see "The opstech login menu" in section 5).
+
+```bash
+sudo install -m 644 /opt/opssign/config/opssign-menu.sh.profile /etc/profile.d/opssign-menu.sh
+ls -l /etc/profile.d/opssign-menu.sh /opt/opssign/utils/opssign-menu.sh
+```
+
+Log out and back in as `opstech` to see it. `ansible` logins are unaffected.
+
+### 2j. Blank the identity
 
 Every card cloned from this image inherits these. Two displays with the same
 device ID will fight over the server's SSE connection.
@@ -256,7 +269,7 @@ sudo hostnamectl set-hostname opssign-template
 sudo sed -i -E 's/^(127\.0\.1\.1[[:space:]]+).*/\1opssign-template/' /etc/hosts
 ```
 
-### 2j. Clear machine-specific identifiers
+### 2k. Clear machine-specific identifiers
 
 Cloned SSH host keys mean every sign presents the same identity. A cloned
 `machine-id` means NetworkManager derives the same DHCP client identifier on
@@ -277,7 +290,7 @@ The signs deployed before December 2026 all share one host key
 (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` gives the same fingerprint
 on each), so this step had not been applied to the earlier image.
 
-### 2k. Clear logs, backups and shell history
+### 2l. Clear logs, backups and shell history
 
 ```bash
 sudo truncate -s 0 /var/log/opssign-kiosk.log
@@ -299,7 +312,7 @@ sudo find /root /home -name .bash_history -exec truncate -s 0 {} +
 > life of the session. Unlinking it means writes go to a nameless inode and the
 > space isn't reclaimed until the process exits.
 
-### 2l. Shut down cleanly
+### 2m. Shut down cleanly
 
 ```bash
 sudo shutdown -h now
@@ -532,11 +545,18 @@ shell, reboot, shut down, test display, restart kiosk, set device ID.
   with the rest of `utils/`. The login hook is a one-time template step:
 
 ```bash
-sudo cp /opt/opssign/config/opssign-menu.sh.profile /etc/profile.d/opssign-menu.sh
-sudo chmod 644 /etc/profile.d/opssign-menu.sh
+sudo install -m 644 /opt/opssign/config/opssign-menu.sh.profile /etc/profile.d/opssign-menu.sh
 ```
 
-  (Requires `opstech` to have sudo, as it does today.)
+  On a sign whose overlay is ON, that file would vanish at the next reboot.
+  Install it into the real filesystem instead, no overlay-off cycle needed:
+
+```bash
+sudo overlayroot-chroot install -m 644 /opt/opssign/config/opssign-menu.sh.profile /etc/profile.d/opssign-menu.sh
+```
+
+  (Requires `opstech` to have sudo, as it does today. Verified on OPSsign-MS1,
+  December 2026: survived a reboot with the overlay active.)
 
 ### Make a persistent change on a locked device
 
