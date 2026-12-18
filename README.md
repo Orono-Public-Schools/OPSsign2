@@ -27,16 +27,26 @@ A centralized digital signage system for Orono Public Schools, built with Node.j
 - Google Sheets for device configuration
 
 ## Configuration
-Device configurations are stored in a Google Sheet with these columns:
+Device configurations are stored in the `Displays` tab of the Google Sheet. Columns are matched by header name, so order doesn't matter:
 
 * deviceId - Unique identifier for each display
+* ipAddress - Used for ping status
 * location - Human-readable location name
-* template - Display template (standard, sidebar, weather)
+* template - Display template (fullscreen, sidebar-menu, hudl, live-tv, ...)
 * theme - Visual theme (default, dark)
-* slideId - Google Slides presentation ID
+* slideId - Google Slides ID (`2PACX-...` published ID) or other content URL
 * refreshInterval - How often to refresh (minutes)
-* coordinates - GPS coordinates (optional)
+* coordinates - Latitude,longitude for weather (optional)
 * notes - Additional notes (optional)
+* building - Content owner (not physical site)
+* displayname - Friendly name shown in the admin UI
+* googleCalendarUrl - Calendar embed URL (optional)
+* active - TRUE/FALSE
+* presentationDuration, rotationItemDuration - Timing, in seconds
+* streamUrl - Live TV stream (optional)
+* slideshow - Reserved
+* scrollSpeed, autoScroll - Schedule template scrolling
+* deviceType - `pi`, `webos` or `virtual` (blank is treated as `pi`)
 
 ## Development
 Project Structure

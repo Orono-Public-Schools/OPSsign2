@@ -950,6 +950,61 @@ async function fetchGoogleSheet() {
   return response.data.values || [];
 }
 
+// ==================== DEVICE SHEET WRITERS (header-driven) ====================
+// Columns are located by header name, so their position in the sheet does not
+// matter and new columns (e.g. deviceType) only need a header plus a default here.
+
+const DEVICE_TYPES = ['pi', 'webos', 'virtual'];
+
+// Values used when a NEW device is added and the caller did not supply one.
+const DEVICE_DEFAULTS = {
+  template: 'standard',
+  theme: 'default',
+  refreshInterval: 15,
+  presentationDuration: 600,
+  rotationItemDuration: 15,
+  scrollSpeed: 1.0,
+  autoScroll: true,
+  active: false,
+  deviceType: 'pi',
+};
+
+// 1 -> A, 26 -> Z, 27 -> AA
+function columnLetter(n) {
+  let s = '';
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+// Turn a { header: value } object into a row array in the sheet's header order.
+function deviceObjectToRow(headers, obj) {
+  return headers.map(h => {
+    const v = obj[h];
+    if (v === undefined || v === null) return '';
+    if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+    return v;
+  });
+}
+
+// The admin form calls the display name "name"; the sheet header is "displayname".
+function normalizeDeviceInput(input) {
+  const out = { ...input };
+  if (out.name !== undefined && out.displayname === undefined) {
+    out.displayname = out.name;
+  }
+  if (out.deviceType !== undefined && out.deviceType !== null && out.deviceType !== '') {
+    out.deviceType = String(out.deviceType).toLowerCase();
+    if (!DEVICE_TYPES.includes(out.deviceType)) {
+      throw new Error(`Invalid deviceType "${out.deviceType}". Use one of: ${DEVICE_TYPES.join(', ')}`);
+    }
+  }
+  return out;
+}
+
 async function addDeviceToSheet(deviceData) {
   if (!sheets) {
     throw new Error('Google Sheets API not initialized with service account');
@@ -958,42 +1013,27 @@ async function addDeviceToSheet(deviceData) {
   const sheetId = process.env.GOOGLE_SHEET_ID;
   const sheetName = 'Displays';  // Keep this for now
 
-  // First, get current data to determine the next row
   const currentData = await fetchGoogleSheet();
+  const headers = currentData[0] || [];
+  if (!headers.includes('deviceId')) {
+    throw new Error('deviceId column not found in sheet');
+  }
   const nextRow = currentData.length + 1;
 
-  // Prepare the row data in the correct order - UPDATED to include building
-  // IMPORTANT: This assumes a fixed column order in your Google Sheet.
-  const rowData = [
-    deviceData.deviceId,              // A: deviceId
-    deviceData.ipAddress || '',       // B: ipAddress
-    deviceData.location || '',        // C: location
-    deviceData.template || 'standard', // D: template
-    deviceData.theme || 'default',    // E: theme
-    deviceData.slideId || '',         // F: slideId
-    deviceData.refreshInterval || 15, // G: refreshInterval
-    deviceData.coordinates || '',     // H: coordinates
-    deviceData.notes || '',           // I: notes
-    deviceData.building || '',        // J: building
-    deviceData.name || '',             // K: displayname
-    deviceData.googleCalendarUrl || '', // L
-    deviceData.active ? 'TRUE' : 'FALSE', // M: active
-    deviceData.presentationDuration || 600, // N (default 10 mins)
-    deviceData.rotationItemDuration || 15, // O (default 15 secs)
-    deviceData.streamUrl || '',          // P: streamUrl
-    deviceData.slideshow || '',          // Q: slideshow
-    deviceData.scrollSpeed || 1.0,        // R: scrollSpeed
-    deviceData.autoScroll !== false  // S: autoScroll (defaults to true)
-  ];
+  // Defaults first, then whatever the caller supplied (blank/null falls back to the default).
+  const input = normalizeDeviceInput(deviceData);
+  const merged = { ...DEVICE_DEFAULTS };
+  for (const [k, v] of Object.entries(input)) {
+    if (v !== undefined && v !== null && v !== '') merged[k] = v;
+    else if (!(k in DEVICE_DEFAULTS)) merged[k] = '';
+  }
 
   const request = {
     spreadsheetId: sheetId,
-    range: `${sheetName}!A${nextRow}:S${nextRow}`,
+    range: `${sheetName}!A${nextRow}:${columnLetter(headers.length)}${nextRow}`,
     valueInputOption: 'RAW',
     resource: {
-      values: [
-        rowData
-      ]
+      values: [deviceObjectToRow(headers, merged)]
     }
   };
 
@@ -1009,16 +1049,14 @@ async function updateDeviceInSheet(deviceId, deviceData) {
   const sheetId = process.env.GOOGLE_SHEET_ID;
   const sheetName = 'Displays';  // Keep this for now
 
-  // Get current data to find the row to update
   const currentData = await fetchGoogleSheet();
-  const headers = currentData[0];
+  const headers = currentData[0] || [];
   const deviceIdCol = headers.indexOf('deviceId');
 
   if (deviceIdCol === -1) {
     throw new Error('deviceId column not found in sheet');
   }
 
-  // Find the row with this deviceId
   let targetRow = -1;
   for (let i = 1; i < currentData.length; i++) {
     if (currentData[i][deviceIdCol] === deviceId) {
@@ -1031,35 +1069,26 @@ async function updateDeviceInSheet(deviceId, deviceData) {
     throw new Error(`Device ${deviceId} not found in sheet`);
   }
 
-  // Prepare the updated row data - UPDATED to include building
-  // IMPORTANT: This assumes a fixed column order in your Google Sheet.
-  const rowData = [
-      deviceData.deviceId,              // A: deviceId
-      deviceData.ipAddress || '',       // B: ipAddress
-      deviceData.location || '',        // C: location
-      deviceData.template || 'standard', // D: template
-      deviceData.theme || 'default',    // E: theme
-      deviceData.slideId || '',         // F: slideId
-      deviceData.refreshInterval || 15, // G: refreshInterval
-      deviceData.coordinates || '',     // H: coordinates
-      deviceData.notes || '',           // I: notes
-      deviceData.building || '',        // J: building
-      deviceData.name || '',             // K: displayname
-      deviceData.googleCalendarUrl || '', // L
-      deviceData.active ? 'TRUE' : 'FALSE', // M: active
-      deviceData.presentationDuration || 600, // N (default 10 mins)
-      deviceData.rotationItemDuration || 15, // O (default 15 secs)
-      deviceData.streamUrl || '',          // P: streamUrl
-      deviceData.slideshow || '',          // Q: slideshow
-      deviceData.scrollSpeed || 1.0,        // R: scrollSpeed
-      deviceData.autoScroll !== false  // S: autoScroll (defaults to true)
-  ];
+  // Start from the existing row so columns the caller did not send are preserved.
+  const existing = {};
+  headers.forEach((header, index) => {
+    existing[header] = currentData[targetRow - 1][index] ?? '';
+  });
+
+  // Only fields the caller actually sent (not undefined/null) overwrite the existing values.
+  const input = normalizeDeviceInput(deviceData);
+  const merged = { ...existing };
+  for (const [k, v] of Object.entries(input)) {
+    if (v !== undefined && v !== null) merged[k] = v;
+  }
+  merged.deviceId = deviceId; // never let an update rename the row
+
   const request = {
     spreadsheetId: sheetId,
-    range: `${sheetName}!A${targetRow}:S${targetRow}`,
+    range: `${sheetName}!A${targetRow}:${columnLetter(headers.length)}${targetRow}`,
     valueInputOption: 'RAW',
     resource: {
-      values: [rowData]
+      values: [deviceObjectToRow(headers, merged)]
     }
   };
 
@@ -1857,7 +1886,7 @@ app.get('/api/device-config/:deviceId', async (req, res) => {
         deviceId: deviceId,
         template: 'standard',
         theme: 'default',
-        slideId: '1E7v2rVGN8TabxalUlXSHE2zEhJxv0tEXiCxE3FD99Ic',
+        slideId: '1GoUyO62VVYj0U_L7MTf_yCD0LJauE_AInYZeHKXjL5I',
         refreshInterval: 15,
         location: 'Orono Public Schools',
         building: '',
@@ -1877,7 +1906,7 @@ app.get('/api/device-config/:deviceId', async (req, res) => {
       deviceId: req.params.deviceId,
       template: 'standard',
       theme: 'default',
-      slideId: '1E7v2rVGN8TabxalUlXSHE2zEhJxv0tEXiCxE3FD99Ic',
+      slideId: '1GoUyO62VVYj0U_L7MTf_yCD0LJauE_AInYZeHKXjL5I',
       refreshInterval: 15,
       location: 'Orono Public Schools',
       building: '',

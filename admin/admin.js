@@ -756,6 +756,7 @@ class AdminInterface {
         document.getElementById('notes').value = device.notes || '';
         document.getElementById('building').value = device.building;
         document.getElementById('template').value = device.template;
+        document.getElementById('deviceType').value = device.deviceType || 'pi';
         document.getElementById('presentationLink').value = device.presentationLink || '';
         document.getElementById('slideId').value = device.slideId || '';
         document.getElementById('streamUrl').value = device.streamUrl || '';
@@ -1070,6 +1071,7 @@ document.addEventListener('DOMContentLoaded', function() {
             notes: formData.get('notes'),
             building: formData.get('building'),
             template: formData.get('template'),
+            deviceType: formData.get('deviceType'),
             presentationLink: formData.get('presentationLink'),
             slideId: formData.get('slideId'),
             active: formData.has('active'),
